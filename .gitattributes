@@ -1,0 +1,21 @@
+# Fim de linha LF em tudo, e isto NAO e preferencia de estilo.
+#
+# O corpus em dados/ e de LARGURA FIXA: a suite exige que todo evento tenha
+# exatamente 70 caracteres, e a comparacao com esperado/ e byte a byte.
+#
+# Num checkout em Windows com `core.autocrlf=true`, o git entregaria os `.log`
+# com CRLF. Cada linha passaria a ter 71 bytes, o `cmp` com esperado/
+# falharia, e a mensagem falaria de conteudo quando a causa e fim de linha --
+# o tipo de erro que custa uma tarde.
+#
+# `-text` desliga QUALQUER conversao, inclusive na direcao commit->disco.
+dados/**/*.log  -text
+esperado/*.txt  -text
+
+# O resto nasce e vive em LF: a suite e um script de shell e a CI roda em
+# Linux.
+*.sh      text eol=lf
+*.java    text eol=lf
+*.py      text eol=lf
+*.md      text eol=lf
+*.yml     text eol=lf
