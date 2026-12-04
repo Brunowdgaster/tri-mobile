@@ -78,17 +78,21 @@ jobs:
 
       - name: o cache do kotlinc
         # O que o kotlinc realmente abre foi MEDIDO: `/usr/share/kotlin` tem
-        # 48 KB porque e so symlink, e os alvos sao 33 arquivos, 117 MB -- o
-        # `kotlin-compiler-1.3.31.jar` sozinho e 94 MB.
+        # 48 KB porque e so symlink, e o conteudo real sao 117 MB -- o
+        # `kotlin-compiler-1.3.31.jar` sozinho tem 97.572.735 bytes.
         #
         # Guardar esses 117 MB evita reinstalar 1691 pacotes a cada push. A
         # chave traz a versao: um `kotlin` novo no apt gera chave nova, em vez
         # de servir um compilador velho em silencio.
+        #
+        # O `-v2` existe porque a v1 guardou um tar QUEBRADO, e a chave
+        # antiga continuaria servindo-o para sempre. Ver o passo de
+        # empacotar.
         id: cache
         uses: actions/cache@v4
         with:
           path: ~/kotlinc.tar
-          key: kotlinc-apt-1.3.31-${{ runner.os }}
+          key: kotlinc-apt-1.3.31-v2-${{ runner.os }}
 
       - name: instalar o Kotlin (so quando o cache erra)
         if: steps.cache.outputs.cache-hit != 'true'
@@ -97,19 +101,41 @@ jobs:
         run: |
           sudo apt-get update -qq
           time sudo apt-get install -y kotlin
-          # Empacota SO o conjunto minimo: o diretorio de symlinks e os
-          # arquivos que eles apontam.
-          find /usr/share/kotlin -type l -exec readlink -f {} \; \
-            | sort -u > /tmp/alvos.txt
-          echo "alvos do cache: $(wc -l < /tmp/alvos.txt) arquivos"
-          tar -cf ~/kotlinc.tar /usr/share/kotlin -T /tmp/alvos.txt
+          # `-h` DESREFERENCIA: o arquivo real entra no lugar do symlink, e o
+          # pacote fica autocontido.
+          #
+          # A primeira versao disto nao ficava. Ela listava os alvos com
+          # `find -type l -exec readlink -f` e empacotava so eles -- e o
+          # `readlink -f` pula para o alvo FINAL. A cadeia real tem TRES elos:
+          #
+          #   kotlinc/lib/kotlin-compiler.jar
+          #     -> /usr/share/java/kotlin-compiler.jar   <-- tambem e symlink
+          #     -> /usr/share/java/kotlin-compiler-1.3.31.jar
+          #
+          # O elo do meio ficava de fora. Na instalacao FRIA nada aparecia,
+          # porque o apt ja tinha posto tudo no lugar e o tar nunca era
+          # exercitado. No primeiro acerto de cache a cadeia quebrava.
+          #
+          # Verificado extraindo numa raiz separada e COMPILANDO a partir
+          # dela, fora do apt.
+          sudo tar -chf ~/kotlinc.tar /usr/share/kotlin
+          sudo chown "$USER" ~/kotlinc.tar
           ls -la ~/kotlinc.tar
 
       - name: por o kotlinc no lugar
         run: |
           sudo tar -xf ~/kotlinc.tar -C / --no-same-owner
           sudo ln -sf /usr/share/kotlin/kotlinc/bin/kotlinc /usr/bin/kotlinc
-          kotlinc -version 2>&1 | grep -i kotlinc
+          # A saida vai para um arquivo e e IMPRESSA em qualquer caso. A
+          # versao anterior fazia `kotlinc -version 2>&1 | grep -i kotlinc`
+          # direto, e quando o compilador morria o grep nao casava nada: o
+          # passo falhava com exit 1 e NENHUMA mensagem. O `2>&1` tinha
+          # mandado o erro para dentro do pipe, e o grep o descartou.
+          #
+          # Um diagnostico que esconde o diagnostico custou uma ida e volta.
+          kotlinc -version > /tmp/ver.txt 2>&1 || true
+          cat /tmp/ver.txt
+          grep -qi 'kotlinc-jvm' /tmp/ver.txt
 
       - name: a suite inteira, em modo exigente
         # Sem P08_PULA_KOTLIN: aqui a ausencia do kotlinc e FALHA.
