@@ -1,0 +1,142 @@
+# tri-mobile — o mesmo app, três vezes, começando pela parte que custa dados
+
+Um diário de treino **offline-first**: cada aparelho edita sem rede, e os logs
+se juntam quando dois aparelhos se encontram.
+
+Este repositório começa pelo **núcleo de sincronização** — o código que decide
+o estado final quando dois aparelhos editaram offline. É onde moram os
+defeitos que o usuário percebe como *"sumiu um treino"*, e é a única parte que
+dá para verificar sem aparelho nenhum.
+
+## O que este projeto NÃO afirma
+
+Que algum APK foi gerado, que algum IPA foi assinado, que alguma tela foi
+renderizada. **Nada aqui vai para um aparelho.**
+
+Não há SDK do Android nem Xcode nesta máquina. A tabela de LOC, *startup* e
+tamanho de binário que o plano promete depende de um build real — ela entra
+quando houver build real, e até lá a linha do roadmap está marcada como **não
+cumprida**, não como feita.
+
+## A pergunta que decide se o app presta
+
+> Dois aparelhos que editaram offline e sincronizaram em **ordens diferentes**
+> chegam ao **mesmo estado**?
+
+Se a resposta for "quase sempre", o app perde dados em silêncio — o pior
+defeito possível num diário, porque ninguém percebe até precisar do histórico.
+
+A especificação completa (registro, regra de junção, casos de borda) está em
+[`SINCRONIZACAO.md`](SINCRONIZACAO.md).
+
+## Os três níveis de verificação, que não se misturam
+
+| nível | o que mostra |
+|---|---|
+| **a resposta certa** | a saída bate com `esperado/`, **derivado do spec à mão** |
+| **as propriedades** | independência de ordem sobre **todas as `n!` permutações**, e idempotência |
+| **a detecção** | o verificador **reprova** uma implementação com defeito |
+
+O terceiro não é zelo: sem ele, os dois primeiros são compatíveis com um
+verificador que aprova qualquer coisa.
+
+```
+ok    7 cenarios: 18 permutacoes, todas com o MESMO estado
+ok    idempotente: repetir replica nao muda nada
+ok    7/7 batem com o esperado derivado do SINCRONIZACAO.md
+ok    a defeituosa e REPROVADA em 4 verificacao(oes)
+      FALHA  c02: a ordem MUDOU o resultado
+      FALHA  c06: a ordem MUDOU o resultado
+```
+
+`c02` e `c06` são exatamente os cenários com **empate de relógio de Lamport**
+— onde a regra de desempate existe para decidir. A implementação defeituosa
+tem uma única armadilha, a ausência desse desempate, e o efeito é o resultado
+**mudar conforme qual réplica foi lida primeiro**.
+
+## Dois defeitos achados derivando o esperado à mão
+
+`esperado/` **não** vem da saída de nenhuma implementação. Gerar o esperado
+rodando o programa mediria concordância do programa consigo mesmo: um defeito
+entraria no esperado junto com a saída, e a suíte ficaria verde para sempre
+sobre a resposta errada.
+
+Isso não é hipótese — o exercício achou dois defeitos de uma vez:
+
+**1. A regra da lápide estava implementada errada.** O `SINCRONIZACAO.md` diz
+que `APAGAR` vence qualquer `ALTER` de relógio **menor ou igual**. O Java
+comparava com a precedência completa — relógio *e* aparelho — e no cenário
+`c03`, com os dois no relógio 4, `B002` vencia a lápide de `A001`. O programa
+devolvia a edição; a regra manda devolver `APAGADO`.
+
+**2. O gerador tinha um `seq` repetido.** O aparelho `C003` do `c06` tinha
+dois eventos com `seq=1`, e a deduplicação por `(aparelho, seq)` descartava um
+deles **em silêncio**. O cenário existia para exercitar associatividade com
+três réplicas e exercitava menos do que o nome dizia. O gerador agora **recusa**
+`seq` repetido, com a mensagem dizendo o que aconteceria.
+
+Nenhum dos dois apareceria comparando o programa com ele mesmo.
+
+## E uma promessa que eu escrevi e não dava para cumprir
+
+A tabela de propriedades do `SINCRONIZACAO.md` tinha três linhas, e a do meio
+prometia **associatividade**:
+
+```
+junta(junta(A,B),C) == junta(A,junta(B,C))
+```
+
+Essa expressão **não é bem-tipada** neste desenho. A junção recebe *logs* e
+devolve um *estado*, e o estado não é um log — não tem `seq`, não tem `acao`,
+e perdeu os eventos vencidos. `junta(A,B)` não pode entrar numa segunda
+junção.
+
+Escrevi a linha antes de existir implementação, e ela soava certa. Para uma
+junção **n-ária** a pergunta correta é a independência de ordem, que cobre o
+que a associatividade cobriria: se toda permutação dá o mesmo resultado,
+nenhuma topologia de sincronização produz estado diferente.
+
+> Uma propriedade que o documento promete e a suíte não verifica é um rótulo
+> que nada confere — e esse é o defeito que este portfólio persegue em toda
+> parte. A correção foi tirar a promessa, não fingir que o teste existia.
+
+## Java, e por que ele é o começo
+
+O plano dá a Java um papel específico: o **módulo legado**. É a realidade de
+qualquer app Android com mais de cinco anos — a interface migrou para Kotlin e
+Compose, e o núcleo de dados continua em Java porque funciona e ninguém quer
+ser o responsável por reescrevê-lo.
+
+[`java/Sincroniza.java`](java/Sincroniza.java) é esse núcleo: sem Android, sem
+framework, compilável com um `javac` e nada mais — e com `-Xlint:all -Werror`,
+porque um aviso num núcleo de dados é um defeito que ainda não aconteceu.
+
+Kotlin e Objective-C vão reimplementá-lo, e os três terão de produzir a mesma
+saída **byte a byte** — a forma deste portfólio desde o
+[`p01-metal-vm`](https://github.com/Brunowdgaster/metal-vm).
+
+## Rodar
+
+```bash
+sudo apt-get install -y default-jdk
+./verifica.sh                 # pula o que faltar
+P08_EXIGE=1 ./verifica.sh     # pular passa a FALHAR (é o que a CI usa)
+```
+
+## Estrutura
+
+```
+SINCRONIZACAO.md              a especificação: registro, regra, casos de borda
+dados/gera.py                 o corpus, determinístico, com os 7 casos de borda
+esperado/*.txt                a saída esperada, DERIVADA DO SPEC à mão
+esperado/LEIA.md              por que ela não vem do programa
+java/Sincroniza.java          o núcleo (o "módulo legado" do plano)
+java/SincronizaDefeituosa.java  a mesma junção com UMA armadilha, de propósito
+python/propriedades.py        as n! permutações e a idempotência
+verifica.sh                   roda tudo; P08_EXIGE torna "pulado" em "falhou"
+kotlin/, objc/                vazios — ver o roadmap
+```
+
+## Licença
+
+MIT — ver [LICENSE](LICENSE).

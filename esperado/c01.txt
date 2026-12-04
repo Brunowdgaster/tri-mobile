@@ -1,0 +1,2 @@
+T0000001|carga|120|5|B002
+T0000001|exercicio|agachamento|1|A001

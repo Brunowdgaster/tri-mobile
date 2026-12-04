@@ -1,0 +1,2 @@
+T0000002|carga|85|7|B002
+T0000002|exercicio|supino|1|A001

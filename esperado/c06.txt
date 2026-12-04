@@ -1,0 +1,4 @@
+T0000006|carga|210|5|C003
+T0000006|exercicio|leg press|1|A001
+T0000006|repeticoes|10|8|C003
+T0000006|series|3|6|B002

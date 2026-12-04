@@ -1,0 +1,3 @@
+T0000005|exercicio|rosca|1|A001
+T0000005|repeticoes|12|6|B002
+T0000005|series|4|2|A001

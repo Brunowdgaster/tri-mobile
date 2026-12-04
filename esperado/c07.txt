@@ -1,0 +1,4 @@
+T0000007|carga|40|9|A001
+T0000007|exercicio|desenvolvimento|1|A001
+T0000007|repeticoes|8|4|B002
+T0000007|series|5|3|B002

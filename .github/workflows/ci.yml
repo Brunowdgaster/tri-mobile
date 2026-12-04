@@ -1,0 +1,52 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  nucleo:
+    name: nucleo de sincronizacao (Java)
+    runs-on: ubuntu-latest
+    # Medido nesta maquina: a suite leva ~6 s (18 permutacoes x duas
+    # implementacoes, mais a compilacao). Dez minutos dao folga de sobra, e um
+    # estouro aparece como timeout NOMEADO em vez de mensagem generica.
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: a versao do Java, no log
+        # Falha ALTO se o JDK nao estiver utilizavel. A suite trata ausencia
+        # como defeito do ambiente (P08_EXIGE=1), e e melhor falhar aqui com o
+        # nome da ferramenta do que la com "javac ausente".
+        run: |
+          javac -version
+          java -version
+
+      - name: a suite, em modo exigente
+        # P08_EXIGE=1 transforma "pulado" em FALHA. Sem isso a suite passaria
+        # verde tendo verificado nada, e o log esconderia isso entre os `ok`.
+        env:
+          P08_EXIGE: '1'
+        run: ./verifica.sh
+
+      - name: o corpus gerado esta em dia
+        # O corpus e DERIVADO de dados/gera.py. Se alguem editar um .log a mao,
+        # a suite passa e o repositorio fica com dado que o gerador nao
+        # reproduz -- e a proxima execucao do gerador o apaga em silencio.
+        run: |
+          python3 dados/gera.py >/dev/null
+          if ! git diff --quiet -- dados/; then
+            echo 'dados/ diverge do que dados/gera.py produz:'
+            git --no-pager diff --stat -- dados/
+            exit 1
+          fi
+          echo 'dados/ em dia com o gerador'
