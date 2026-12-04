@@ -234,4 +234,12 @@ if [ "$pulados" -gt 0 ]; then
 else
     printf '\n%s -- a juncao e independente de ordem, idempotente,\n' "$(verde PASSOU)"
     printf '         e o verificador REPROVA uma implementacao com defeito\n'
+    # Em modo rapido o placar acima e verdadeiro e INCOMPLETO. Dizer so
+    # "PASSOU" aqui seria o mesmo rotulo-que-nada-verifica que esta suite
+    # existe para cacar -- com o agravante de ser a ultima linha que se le.
+    if [ -n "${P08_PULA_KOTLIN:-}" ]; then
+        printf '\n\033[33m         mas o Kotlin NAO foi verificado nesta execucao.\033[0m\n'
+        printf '         A concordancia byte a byte com o Java e a divergencia\n'
+        printf '         do trim() rodam no trabalho dedicado da CI.\n'
+    fi
 fi
