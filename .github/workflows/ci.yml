@@ -6,16 +6,25 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Dois trabalhos, e a divisao nao e organizacao: e tempo de resposta.
+#
+# O `nucleo` roda so o Java e termina em ~1 min. Ele cobre o que quebra com
+# mais frequencia -- a regra de juncao, o esperado derivado do spec, a prova
+# de que o verificador detecta defeito.
+#
+# O `kotlin` precisa do `kotlinc`, e o pacote do apt arrasta 1691 PACOTES na
+# cadeia recursiva (ant, maven3-core, maven-compiler-plugin e o resto do
+# ecossistema Java de build). MEDIDO: o `apt-get install -y kotlin` sozinho
+# passou de 20 minutos num runner e estourou o teto de 25.
+#
+# Num trabalho so, um erro de uma linha no Java levaria 25 minutos para
+# aparecer. Separados, ele aparece em um.
+
 jobs:
   nucleo:
-    name: nucleo de sincronizacao (Java)
+    name: nucleo (Java) -- rapido
     runs-on: ubuntu-latest
-    # Medido nesta maquina: 2 min 18 s. O custo esta quase todo no kotlinc,
-    # que roda duas vezes com `-include-runtime` (o porte e a variante com o
-    # trim padrao) e leva ~60 s cada. O runner ainda instala o Kotlin, que
-    # sao ~280 MB. 25 minutos dao folga, e um estouro aparece como timeout
-    # NOMEADO em vez de mensagem generica.
-    timeout-minutes: 25
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v5
@@ -26,33 +35,21 @@ jobs:
           java-version: '25'
 
       - name: a versao do Java, no log
-        # Falha ALTO se o JDK nao estiver utilizavel. A suite trata ausencia
-        # como defeito do ambiente (P08_EXIGE=1), e e melhor falhar aqui com o
-        # nome da ferramenta do que la com "javac ausente".
-        run: |
-          javac -version
-          java -version
+        run: javac -version
 
-      - name: o Kotlin do apt
-        # `kotlin` do apt e 1.3-SNAPSHOT, de 2019. NAO e a versao que alguem
-        # usaria hoje, e esta aqui porque e a que o apt da sem cadastro --
-        # a regra deste portfolio inteiro. A restricao e real: `maxWithOrNull`
-        # nao existe nela, e o porte e escrito em Kotlin 1.3.
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq kotlin
-          kotlinc -version 2>&1 | grep -i kotlinc
-
-      - name: a suite, em modo exigente
-        # P08_EXIGE=1 transforma "pulado" em FALHA. Sem isso a suite passaria
-        # verde tendo verificado nada, e o log esconderia isso entre os `ok`.
+      - name: o nucleo, sem o Kotlin
+        # P08_PULA_KOTLIN=1 diz a suite que a ausencia do kotlinc e esperada
+        # AQUI, e so aqui -- o trabalho `kotlin` roda em modo exigente e
+        # falharia se ele sumisse. Sem essa distincao, "pulado" viraria uma
+        # forma silenciosa de nao verificar nada.
         env:
           P08_EXIGE: '1'
+          P08_PULA_KOTLIN: '1'
         run: ./verifica.sh
 
       - name: o corpus gerado esta em dia
-        # O corpus e DERIVADO de dados/gera.py. Se alguem editar um .log a mao,
-        # a suite passa e o repositorio fica com dado que o gerador nao
+        # O corpus e DERIVADO de dados/gera.py. Se alguem editar um .log a
+        # mao, a suite passa e o repositorio fica com dado que o gerador nao
         # reproduz -- e a proxima execucao do gerador o apaga em silencio.
         run: |
           python3 dados/gera.py >/dev/null
@@ -62,3 +59,60 @@ jobs:
             exit 1
           fi
           echo 'dados/ em dia com o gerador'
+
+  kotlin:
+    name: Java == Kotlin, byte a byte
+    runs-on: ubuntu-latest
+    # O caminho frio instala 1691 pacotes e passa de 20 min. O quente extrai
+    # 117 MB de cache e leva ~3 min, quase tudo em kotlinc. 45 dao folga para
+    # o frio sem esconder um travamento para sempre.
+    timeout-minutes: 45
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: o cache do kotlinc
+        # O que o kotlinc realmente abre foi MEDIDO: `/usr/share/kotlin` tem
+        # 48 KB porque e so symlink, e os alvos sao 33 arquivos, 117 MB -- o
+        # `kotlin-compiler-1.3.31.jar` sozinho e 94 MB.
+        #
+        # Guardar esses 117 MB evita reinstalar 1691 pacotes a cada push. A
+        # chave traz a versao: um `kotlin` novo no apt gera chave nova, em vez
+        # de servir um compilador velho em silencio.
+        id: cache
+        uses: actions/cache@v4
+        with:
+          path: ~/kotlinc.tar
+          key: kotlinc-apt-1.3.31-${{ runner.os }}
+
+      - name: instalar o Kotlin (so quando o cache erra)
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          time sudo apt-get install -y kotlin
+          # Empacota SO o conjunto minimo: o diretorio de symlinks e os
+          # arquivos que eles apontam.
+          find /usr/share/kotlin -type l -exec readlink -f {} \; \
+            | sort -u > /tmp/alvos.txt
+          echo "alvos do cache: $(wc -l < /tmp/alvos.txt) arquivos"
+          tar -cf ~/kotlinc.tar /usr/share/kotlin -T /tmp/alvos.txt
+          ls -la ~/kotlinc.tar
+
+      - name: por o kotlinc no lugar
+        run: |
+          sudo tar -xf ~/kotlinc.tar -C / --no-same-owner
+          sudo ln -sf /usr/share/kotlin/kotlinc/bin/kotlinc /usr/bin/kotlinc
+          kotlinc -version 2>&1 | grep -i kotlinc
+
+      - name: a suite inteira, em modo exigente
+        # Sem P08_PULA_KOTLIN: aqui a ausencia do kotlinc e FALHA.
+        env:
+          P08_EXIGE: '1'
+        run: ./verifica.sh

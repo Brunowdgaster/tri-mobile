@@ -102,7 +102,14 @@ cabecalho "kotlin/ -- o Android moderno, reimplementando o mesmo nucleo"
 # portfolio so usa o que e gratuito e sem cadastro. A restricao e concreta e
 # foi medida por sonda: `maxWithOrNull` NAO existe nela (entrou no 1.4) e o
 # compilador para com `unresolved reference`. A forma 1.3 e `maxWith`.
-if ! tem kotlinc; then
+if [ -n "${P08_PULA_KOTLIN:-}" ]; then
+    # So o trabalho rapido da CI define isto, para ter resposta em ~1 min em
+    # vez de esperar 1691 pacotes. O trabalho `kotlin` roda SEM a variavel e
+    # falha se o kotlinc sumir -- sem essa distincao, "pulado" viraria uma
+    # forma silenciosa de nao verificar nada.
+    printf '  %s  Kotlin adiado para o trabalho dedicado da CI
+' "$(cinza nota)"
+elif ! tem kotlinc; then
     pula "kotlinc ausente: sudo apt-get install kotlin"
 elif [ ! -f build/Sincroniza.class ]; then
     pula "sem o Java nao ha com que comparar o Kotlin"
@@ -157,7 +164,10 @@ cabecalho "trim(): Java e Kotlin NAO concordam, e o c08 prova"
 # funcao auxiliar, de modo que as chamadas continuavam indo para a semantica
 # do Java, so que com outro nome. A defeituosa concordava, e a conclusao
 # teria sido que a divergencia nao existe.
-if ! tem kotlinc || [ ! -f build/Sincroniza.class ]; then
+if [ -n "${P08_PULA_KOTLIN:-}" ]; then
+    printf '  %s  adiado junto com o Kotlin
+' "$(cinza nota)"
+elif ! tem kotlinc || [ ! -f build/Sincroniza.class ]; then
     pula "sem Java e Kotlin nao da para demonstrar a divergencia do trim"
 elif ! kotlinc kotlin/SincronizaDefeituosaTrim.kt -include-runtime -d build/trim_ruim.jar 2>/dev/null; then
     falha "a variante com o trim padrao nao compila"
