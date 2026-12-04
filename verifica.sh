@@ -27,6 +27,7 @@ cd "$(dirname "$0")"
 EXIGE="${P08_EXIGE:-}"
 falhas=0
 pulados=0
+ADIADOS=""   # os portes que esta execucao deliberadamente NAO verificou
 
 verde()    { printf '\033[32m%s\033[0m' "$1"; }
 vermelho() { printf '\033[31m%s\033[0m' "$1"; }
@@ -107,6 +108,7 @@ if [ -n "${P08_PULA_KOTLIN:-}" ]; then
     # vez de esperar 1691 pacotes. O trabalho `kotlin` roda SEM a variavel e
     # falha se o kotlinc sumir -- sem essa distincao, "pulado" viraria uma
     # forma silenciosa de nao verificar nada.
+    ADIADOS="${ADIADOS}Kotlin "
     printf '  %s  Kotlin adiado para o trabalho dedicado da CI
 ' "$(cinza nota)"
 elif ! tem kotlinc; then
@@ -182,6 +184,59 @@ else
     fi
 fi
 
+# ------------------------------------------------------------- Objective-C
+cabecalho "objc/ -- o iOS legado, o par do Java"
+# GCC 15.2.0 + Foundation do GNUstep 1.31.1. Nao ha Xcode nem Clang da Apple
+# nesta maquina e nao havera: o portfolio so usa o que e gratuito e sem
+# cadastro.
+#
+# A diferenca para o Objective-C de hoje nao e de versao, e de ERA: este
+# compilador tem as adicoes de 2006 (enumeracao rapida, propriedades) e NAO
+# tem os literais @[] / @{} / @(42), o subscript a[0], o @autoreleasepool nem
+# os blocos -- tudo isso veio do Clang em 2012. A matriz completa, recurso a
+# recurso, esta no cabecalho do sincroniza.m.
+if [ -n "${P08_PULA_OBJC:-}" ]; then
+    ADIADOS="${ADIADOS}Objective-C "
+    printf '  %s  Objective-C adiado para o trabalho dedicado da CI
+' "$(cinza nota)"
+elif ! tem gnustep-config; then
+    pula "GNUstep ausente: sudo apt-get install gobjc libgnustep-base-dev"
+elif [ ! -f build/Sincroniza.class ]; then
+    pula "sem o Java nao ha com que comparar o Objective-C"
+else
+    if gcc -o build/sincroniza objc/sincroniza.m \
+            $(gnustep-config --objc-flags) $(gnustep-config --base-libs) \
+            2>build/gcc.err; then
+        passa "o Objective-C compila"
+    else
+        falha "o Objective-C nao compila"
+        grep -E 'error' build/gcc.err | head -4 | sed 's/^/        /'
+    fi
+
+    if [ -x build/sincroniza ]; then
+        if saida=$(python3 python/propriedades.py ./build/sincroniza 2>&1); then
+            printf '%s\n' "$saida"
+        else
+            falha "as propriedades da juncao nao valem para o Objective-C"
+            printf '%s\n' "$saida" | head -8 | sed 's/^/        /'
+        fi
+
+        divs=0
+        for d in dados/c*/; do
+            c=$(basename "$d")
+            java -cp build Sincroniza "$d"*.log > build/j.txt 2>/dev/null
+            ./build/sincroniza "$d"*.log > build/o.txt 2>/dev/null
+            if ! cmp -s build/j.txt build/o.txt; then
+                falha "$c: Java e Objective-C divergem"
+                diff build/j.txt build/o.txt | head -4 | sed 's/^/        /'
+                divs=$((divs + 1))
+            fi
+        done
+        if [ "$divs" -eq 0 ]; then
+            passa "os $(ls -d dados/c*/ | wc -l) cenarios: Java == Objective-C, byte a byte"
+        fi
+    fi
+fi
 # ------------------------------------- a prova de que o verificador detecta
 cabecalho "a implementacao DEFEITUOSA -- esperada FALHAR"
 # Sem este passo, tudo acima e compativel com um verificador que aprova
@@ -212,13 +267,8 @@ cabecalho "o que ainda nao esta aqui"
 # Isto nao e um teste: e uma declaracao verificavel. Se um dia o diretorio
 # tiver conteudo, esta linha muda -- e imprimi-la impede que a ausencia seja
 # descoberta por quem conta as pastas.
-for alvo in objc; do
-    if [ -n "$(ls -A "$alvo" 2>/dev/null)" ]; then
-        printf '  %s  %s/ tem conteudo: pode entrar na comparacao\n' "$(cinza nota)" "$alvo"
-    else
-        printf '  %s  %s/ vazio -- ver o ROADMAP\n' "$(cinza declarado)" "$alvo"
-    fi
-done
+printf '  %s  faltam Swift (sem toolchain gratuito aqui) e Dart (ja conta no p04)\n' \
+    "$(cinza declarado)"
 printf '  %s  nenhum APK/IPA: sem SDK do Android nem Xcode -- ver SINCRONIZACAO.md\n' \
     "$(cinza declarado)"
 
@@ -237,9 +287,13 @@ else
     # Em modo rapido o placar acima e verdadeiro e INCOMPLETO. Dizer so
     # "PASSOU" aqui seria o mesmo rotulo-que-nada-verifica que esta suite
     # existe para cacar -- com o agravante de ser a ultima linha que se le.
-    if [ -n "${P08_PULA_KOTLIN:-}" ]; then
-        printf '\n\033[33m         mas o Kotlin NAO foi verificado nesta execucao.\033[0m\n'
-        printf '         A concordancia byte a byte com o Java e a divergencia\n'
-        printf '         do trim() rodam no trabalho dedicado da CI.\n'
+    if [ -n "$ADIADOS" ]; then
+        printf '
+[33m         mas estes portes NAO foram verificados aqui: %s[0m
+' "$ADIADOS"
+        printf '         A concordancia byte a byte e a divergencia do trim()
+'
+        printf '         rodam nos trabalhos dedicados da CI.
+'
     fi
 fi

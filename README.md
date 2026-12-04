@@ -35,7 +35,7 @@ A especificação completa (registro, regra de junção, casos de borda) está e
 |---|---|
 | **a resposta certa** | a saída bate com `esperado/`, **derivado do spec à mão** |
 | **as propriedades** | independência de ordem sobre **todas as `n!` permutações**, e idempotência |
-| **a concordância** | Java e Kotlin saem **iguais byte a byte** nos 8 cenários |
+| **a concordância** | Java, Kotlin e Objective-C saem **iguais byte a byte** nos 8 cenários |
 | **a detecção** | o verificador **reprova** uma implementação com defeito |
 
 O terceiro não é zelo: sem ele, os dois primeiros são compatíveis com um
@@ -170,12 +170,55 @@ deste portfólio. A restrição é concreta: **`maxWithOrNull` não existe** (en
 no 1.4) e o compilador para com `unresolved reference`. O porte é escrito em
 Kotlin 1.3.
 
-Objective-C ainda vai reimplementá-lo, e os três terão de sair idênticos.
+## Objective-C, e um compilador preso em 2006
+
+[`objc/sincroniza.m`](objc/sincroniza.m) é o par do Java: o **iOS legado**, o
+módulo que ninguém reescreve porque funciona. Também sai idêntico nos 8
+cenários.
+
+Não há Xcode nem Clang da Apple aqui, e não haverá — o portfólio só usa o que
+é gratuito e sem cadastro. O que sobra é **GCC 15.2.0 + GNUstep 1.31.1**, e a
+diferença para o Objective-C de hoje não é de versão, é **de era**. Medida,
+recurso a recurso, com um programa mínimo por linha:
+
+| recurso | aceita? | de onde vem |
+|---|---|---|
+| `@"literal"`, `@selector`, `@try` | **sim** | Objective-C clássico |
+| `for (id x in colecao)` | **sim** | ObjC 2.0, 2006 |
+| `propriedade.ponto` | **sim** | ObjC 2.0, 2006 |
+| `@[]`, `@{}`, `@(42)` | **não** | literais do Clang, 2012 |
+| `colecao[0]` | **não** | subscript do Clang, 2012 |
+| `@autoreleasepool` | **não** | — |
+| blocos `^{ }` | **não** | — |
+
+A linha divisória é limpa: o GCC implementou as adições de **2006** e nunca os
+literais nem os blocos que a Apple introduziu no Clang em **2012**. Quem
+aprendeu Objective-C depois disso escreve quase tudo do lado "não".
+
+Por isso o porte usa `NSAutoreleasePool` explícito, `arrayWithObjects:`
+terminado em `nil` e `objectAtIndex:` no lugar de `[0]`. E até o `for (int i
+= 0; ...)` falha — o modo C padrão desse driver é anterior ao C99.
+
+> Ter **medido** a matriz antes de escrever evitou descobrir cada limite por
+> tentativa e erro. A primeira sonda morreu em `@autoreleasepool`, e o próprio
+> GCC sugeriu a saída: *"did you mean `NSAutoreleasePool`?"*.
+
+Sem blocos, o comparador de precedência **tem** de ser um método do objeto —
+não existe comparador anônimo para passar adiante, como o
+`compareBy{}.thenBy{}` do Kotlin ou o `Comparator.comparingLong()` do Java.
+
+E há um ganho acidental: `NSMutableDictionary` não tem ordem de inserção, e em
+vez de fingir que tem, o porte itera sobre as **chaves ordenadas**. O
+resultado deixa de depender de ordem nenhuma — que é exatamente a propriedade
+que a suíte verifica sobre todas as permutações.
+
+Faltam **Swift** (sem toolchain gratuito nesta máquina) e **Dart** (que já
+conta no [`p04`](https://github.com/Brunowdgaster/realtime-board)).
 
 ## Rodar
 
 ```bash
-sudo apt-get install -y default-jdk kotlin
+sudo apt-get install -y default-jdk kotlin gobjc libgnustep-base-dev
 ./verifica.sh                 # pula o que faltar
 P08_EXIGE=1 ./verifica.sh     # pular passa a FALHAR (é o que a CI usa)
 ```
@@ -193,7 +236,7 @@ kotlin/Sincroniza.kt          o mesmo núcleo em Kotlin 1.3 — saída idêntica
 kotlin/SincronizaDefeituosaTrim.kt  o porte com o `trim()` padrão, que DIVERGE
 python/propriedades.py        as n! permutações e a idempotência
 verifica.sh                   roda tudo; P08_EXIGE torna "pulado" em "falhou"
-objc/                         vazio — ver o roadmap
+objc/sincroniza.m             o mesmo núcleo em Objective-C de 2006
 ```
 
 ## Licença

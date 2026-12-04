@@ -12,8 +12,13 @@ on:
 # quebra com mais frequencia -- a regra de juncao, o esperado derivado do
 # spec, e a prova de que o verificador detecta defeito.
 #
-# O `kotlin` precisa do kotlinc e leva 2 min 30 s. Separados, um erro de uma
-# linha no Java aparece em 17 s em vez de esperar o outro.
+# O `kotlin` precisa do kotlinc e leva 2 min 30 s; o `objc` instala GCC
+# Objective-C e o Foundation do GNUstep. Separados e em paralelo, um erro de
+# uma linha no Java aparece em 17 s em vez de esperar os outros.
+#
+# Cada trabalho adia os portes que nao sao dele com P08_PULA_*, e a suite
+# IMPRIME no fim quais adiou. Sem isso, "pulado" viraria uma forma silenciosa
+# de nao verificar nada -- que e o motivo de P08_EXIGE existir.
 #
 # ## Uma causa que eu afirmei e o log refutou
 #
@@ -57,6 +62,7 @@ jobs:
         env:
           P08_EXIGE: '1'
           P08_PULA_KOTLIN: '1'
+          P08_PULA_OBJC: '1'
         run: ./verifica.sh
 
       - name: o corpus gerado esta em dia
@@ -159,8 +165,44 @@ jobs:
           cat /tmp/ver.txt
           grep -qi 'kotlinc-jvm' /tmp/ver.txt
 
-      - name: a suite inteira, em modo exigente
+      - name: a suite, sem o Objective-C
         # Sem P08_PULA_KOTLIN: aqui a ausencia do kotlinc e FALHA.
         env:
           P08_EXIGE: '1'
+          P08_PULA_OBJC: '1'
+        run: ./verifica.sh
+
+  objc:
+    name: Java == Objective-C, byte a byte
+    runs-on: ubuntu-latest
+    # O GNUstep do apt instala rapido, ao contrario do Kotlin: trabalho
+    # proprio so para manter a paralelizacao, nao por custo.
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: GCC Objective-C e o Foundation do GNUstep
+        env:
+          # A mesma licao do trabalho do Kotlin. E o `-qq` fica de fora de
+          # proposito: foi ele que escondeu, na primeira tentativa local, o
+          # apt abortando por causa de um nome de pacote errado
+          # (`gnustep-base-devel`, que nao existe; o certo e
+          # `libgnustep-base-dev`). Um erro silencioso custou uma rodada.
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gobjc libgnustep-base-dev
+          gcc --version | head -1
+          gnustep-config --variable=GNUSTEP_BASE_VERSION
+
+      - name: a suite, sem o Kotlin
+        env:
+          P08_EXIGE: '1'
+          P08_PULA_KOTLIN: '1'
         run: ./verifica.sh
