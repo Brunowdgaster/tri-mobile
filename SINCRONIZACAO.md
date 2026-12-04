@@ -55,6 +55,25 @@ A largura fixa não é capricho: ela faz a comparação entre linguagens ser
 `cmp` e não "parse os dois e compare as estruturas". Um parser diferente em
 cada linguagem seria uma terceira coisa a verificar.
 
+### O preenchimento é **qualquer byte `≤ 0x20`**, e isso é normativo
+
+Não apenas o espaço. A regra precisa ser dita porque as linguagens discordam
+dela por omissão:
+
+| | o que `trim()` remove |
+|---|---|
+| **Java** | todo caractere com código `≤ 0x20` — inclui os de controle |
+| **Kotlin** | o que `Char.isWhitespace()` aceita — **não** inclui `0x01` |
+
+Com preenchimento de espaço comum os dois concordam. Com um byte de controle
+num campo — de um arquivo truncado, de uma serialização malfeita, de um campo
+copiado de outro sistema — eles passam a devolver **estados diferentes, sem
+erro nenhum**.
+
+Fixar a regra aqui torna o `trim()` padrão do Kotlin simplesmente **errado**,
+em vez de "uma diferença de interpretação". O cenário `c08` existe para que
+isso seja verificado e não confiado.
+
 ## A regra de junção
 
 O estado final de um treino é construído assim:
@@ -116,3 +135,4 @@ sobre uma amostra.
 | 5 | evento duplicado em dois logs | força a deduplicação |
 | 6 | três aparelhos, cadeia de edições | força a associatividade |
 | 7 | campos diferentes do mesmo treino | a junção é por CAMPO, não por treino |
+| 8 | byte de **controle** no preenchimento | força a regra `≤ 0x20`; o `trim()` padrão do Kotlin falha aqui |

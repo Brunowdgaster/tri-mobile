@@ -35,15 +35,16 @@ A especificação completa (registro, regra de junção, casos de borda) está e
 |---|---|
 | **a resposta certa** | a saída bate com `esperado/`, **derivado do spec à mão** |
 | **as propriedades** | independência de ordem sobre **todas as `n!` permutações**, e idempotência |
+| **a concordância** | Java e Kotlin saem **iguais byte a byte** nos 8 cenários |
 | **a detecção** | o verificador **reprova** uma implementação com defeito |
 
 O terceiro não é zelo: sem ele, os dois primeiros são compatíveis com um
 verificador que aprova qualquer coisa.
 
 ```
-ok    7 cenarios: 18 permutacoes, todas com o MESMO estado
+ok    8 cenarios: 20 permutacoes, todas com o MESMO estado
 ok    idempotente: repetir replica nao muda nada
-ok    7/7 batem com o esperado derivado do SINCRONIZACAO.md
+ok    8/8 batem com o esperado derivado do SINCRONIZACAO.md
 ok    a defeituosa e REPROVADA em 4 verificacao(oes)
       FALHA  c02: a ordem MUDOU o resultado
       FALHA  c06: a ordem MUDOU o resultado
@@ -111,14 +112,70 @@ ser o responsável por reescrevê-lo.
 framework, compilável com um `javac` e nada mais — e com `-Xlint:all -Werror`,
 porque um aviso num núcleo de dados é um defeito que ainda não aconteceu.
 
-Kotlin e Objective-C vão reimplementá-lo, e os três terão de produzir a mesma
-saída **byte a byte** — a forma deste portfólio desde o
-[`p01-metal-vm`](https://github.com/Brunowdgaster/metal-vm).
+## Kotlin, e a divergência que só aparece comparando
+
+[`kotlin/Sincroniza.kt`](kotlin/Sincroniza.kt) reimplementa o mesmo núcleo.
+**Os 8 cenários saem iguais byte a byte** — essa é a forma deste portfólio
+desde o [`p01-metal-vm`](https://github.com/Brunowdgaster/metal-vm), e num app
+real a duplicação existe de verdade: o módulo legado em Java e o código novo
+em Kotlin convivem, e *"os dois concordam?"* é a pergunta que ninguém faz até
+perder dados.
+
+Sondar as duas antes de escrever achou **uma divergência real**:
+
+```
+Java:   "abc".trim()  ->  "abc"        (3 chars)
+Kotlin: "abc".trim()  ->  "abc"  (4 chars)
+```
+
+O `trim()` do Java remove todo caractere `≤ 0x20`, de controle inclusive. O do
+Kotlin usa `Char.isWhitespace()`, que não considera `0x01` um espaço.
+
+Com preenchimento de espaço comum os dois concordam. Bastaria **um byte de
+controle** entrar num log — arquivo truncado, serialização malfeita, campo
+copiado de outro sistema — para os dois portes devolverem estados diferentes,
+**sem erro nenhum**.
+
+A correção foi em três lugares, e nenhum deles é um comentário:
+
+1. O `SINCRONIZACAO.md` passou a **fixar** que o preenchimento é qualquer byte
+   `≤ 0x20`. Isso torna o `trim()` padrão do Kotlin *errado*, e não "uma
+   interpretação diferente".
+2. O porte escreve o predicado do Java à mão: `trim { it <= ' ' }`.
+3. O cenário **`c08`** tem um byte `0x01` num campo, e a suíte compila uma
+   variante com o `trim()` padrão que **tem de divergir**:
+
+```
+ok    o trim padrao do Kotlin diverge no c08, como a nota afirma
+      < T0000008|carga|55|2|A001
+      > T0000008|carga|55^A|2|A001
+```
+
+### A primeira versão dessa prova não provava nada
+
+Gerei a variante defeituosa com um `sed` trocando `.trimJava()` por `.trim()`
+— e ele renomeou também **a própria função auxiliar**, de modo que as chamadas
+continuavam indo para a semântica do Java, só que com outro nome. A defeituosa
+**concordou**, e a leitura natural teria sido *"a divergência não existe"*.
+
+> Uma mutação que não muta é pior que nenhuma: ela devolve um verde que
+> parece informação. Só olhar o arquivo gerado — em vez de confiar no `sed` —
+> mostrou a função `private fun String.trim()` que eu mesmo tinha criado.
+
+### E uma restrição que o apt impõe
+
+O `kotlinc` do apt é **1.3-SNAPSHOT**, de 2019. Não é a versão que alguém
+usaria hoje; está aqui porque é a que o apt dá sem cadastro, que é a regra
+deste portfólio. A restrição é concreta: **`maxWithOrNull` não existe** (entrou
+no 1.4) e o compilador para com `unresolved reference`. O porte é escrito em
+Kotlin 1.3.
+
+Objective-C ainda vai reimplementá-lo, e os três terão de sair idênticos.
 
 ## Rodar
 
 ```bash
-sudo apt-get install -y default-jdk
+sudo apt-get install -y default-jdk kotlin
 ./verifica.sh                 # pula o que faltar
 P08_EXIGE=1 ./verifica.sh     # pular passa a FALHAR (é o que a CI usa)
 ```
@@ -132,9 +189,11 @@ esperado/*.txt                a saída esperada, DERIVADA DO SPEC à mão
 esperado/LEIA.md              por que ela não vem do programa
 java/Sincroniza.java          o núcleo (o "módulo legado" do plano)
 java/SincronizaDefeituosa.java  a mesma junção com UMA armadilha, de propósito
+kotlin/Sincroniza.kt          o mesmo núcleo em Kotlin 1.3 — saída idêntica
+kotlin/SincronizaDefeituosaTrim.kt  o porte com o `trim()` padrão, que DIVERGE
 python/propriedades.py        as n! permutações e a idempotência
 verifica.sh                   roda tudo; P08_EXIGE torna "pulado" em "falhou"
-kotlin/, objc/                vazios — ver o roadmap
+objc/                         vazio — ver o roadmap
 ```
 
 ## Licença

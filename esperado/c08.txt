@@ -1,0 +1,3 @@
+T0000008|carga|55|2|A001
+T0000008|exercicio|barra fixa|1|A001
+T0000008|series|3|3|B002

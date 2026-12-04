@@ -102,6 +102,23 @@ CENARIOS = [
         'r2': [ev(3, 'B002', 1, 'ALTER', 'T0000007', 'series', '5'),
                ev(4, 'B002', 2, 'ALTER', 'T0000007', 'repeticoes', '8')],
     }),
+
+    # O caso que separa o `trim()` do Java do `trim()` do Kotlin.
+    #
+    # O SINCRONIZACAO.md fixa que o preenchimento e QUALQUER byte <= 0x20, e
+    # nao so o espaco. O `trim()` do Java respeita isso por omissao; o do
+    # Kotlin usa `Char.isWhitespace()`, que NAO considera 0x01 um espaco.
+    #
+    # Sem este cenario, a nota sobre a divergencia seria exatamente o que
+    # este portfolio chama de rotulo que nada verifica. Com ele, o porte em
+    # Kotlin que usar o `trim()` padrao DIVERGE do Java, e a suite diz isso.
+    ('c08', 'byte de CONTROLE no preenchimento -- forca a regra <= 0x20', {
+        'r1': [ev(1, 'A001', 1, 'CRIAR', 'T0000008', 'exercicio', 'barra fixa'),
+               # O valor '55' seguido de 0x01 e depois espacos. Em Java e com
+               # a regra do spec isso e '55'; com o trim do Kotlin e '55'.
+               ev(2, 'A001', 2, 'ALTER', 'T0000008', 'carga', '55')],
+        'r2': [ev(3, 'B002', 1, 'ALTER', 'T0000008', 'series', '3')],
+    }),
 ]
 
 

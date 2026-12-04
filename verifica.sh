@@ -92,6 +92,86 @@ else
     fi
 fi
 
+# ------------------------------------------------------------------ Kotlin
+cabecalho "kotlin/ -- o Android moderno, reimplementando o mesmo nucleo"
+# Num app real essa duplicacao existe de verdade: o modulo legado em Java e o
+# codigo novo em Kotlin convivem, e a pergunta "os dois concordam?" e
+# exatamente a que ninguem faz ate perder dados.
+#
+# O kotlinc do apt e 1.3-SNAPSHOT, de 2019 -- e a versao que o apt da, e este
+# portfolio so usa o que e gratuito e sem cadastro. A restricao e concreta e
+# foi medida por sonda: `maxWithOrNull` NAO existe nela (entrou no 1.4) e o
+# compilador para com `unresolved reference`. A forma 1.3 e `maxWith`.
+if ! tem kotlinc; then
+    pula "kotlinc ausente: sudo apt-get install kotlin"
+elif [ ! -f build/Sincroniza.class ]; then
+    pula "sem o Java nao ha com que comparar o Kotlin"
+else
+    if kotlinc kotlin/Sincroniza.kt -include-runtime -d build/sincroniza.jar 2>build/kotlinc.err; then
+        passa "o Kotlin compila"
+    else
+        falha "o Kotlin nao compila"
+        grep -iE '^kotlin/.*error' build/kotlinc.err | head -4 | sed 's/^/        /'
+    fi
+
+    if [ -f build/sincroniza.jar ]; then
+        if saida=$(python3 python/propriedades.py java -jar build/sincroniza.jar 2>&1); then
+            printf '%s\n' "$saida"
+        else
+            falha "as propriedades da juncao nao valem para o Kotlin"
+            printf '%s\n' "$saida" | head -8 | sed 's/^/        /'
+        fi
+
+        # A exigencia deste portfolio desde o p01: BYTE A BYTE contra a outra
+        # implementacao, e nao "cada um passa nos seus proprios testes".
+        divs=0
+        for d in dados/c*/; do
+            c=$(basename "$d")
+            java -cp build Sincroniza "$d"*.log > build/j.txt 2>/dev/null
+            java -jar build/sincroniza.jar "$d"*.log > build/k.txt 2>/dev/null
+            if ! cmp -s build/j.txt build/k.txt; then
+                falha "$c: Java e Kotlin divergem"
+                diff build/j.txt build/k.txt | head -4 | sed 's/^/        /'
+                divs=$((divs + 1))
+            fi
+        done
+        if [ "$divs" -eq 0 ]; then
+            passa "os $(ls -d dados/c*/ | wc -l) cenarios: Java == Kotlin, byte a byte"
+        fi
+    fi
+fi
+
+# ----------------------------- a divergencia de `trim()`, DEMONSTRADA no c08
+cabecalho "trim(): Java e Kotlin NAO concordam, e o c08 prova"
+# O SINCRONIZACAO.md fixa que o preenchimento e QUALQUER byte <= 0x20. O
+# `trim()` do Java respeita isso por omissao; o do Kotlin usa
+# `Char.isWhitespace()`, que nao considera 0x01 um espaco. O porte escreve o
+# predicado do Java a mao.
+#
+# Esta secao existe porque uma NOTA sobre a divergencia e um rotulo que nada
+# verifica. Aqui ela e demonstrada: o mesmo porte com o trim padrao TEM de
+# divergir no c08.
+#
+# A primeira versao desta prova nao provou nada. Ela foi gerada com um `sed`
+# que trocava `.trimJava()` por `.trim()` -- e que renomeou tambem a PROPRIA
+# funcao auxiliar, de modo que as chamadas continuavam indo para a semantica
+# do Java, so que com outro nome. A defeituosa concordava, e a conclusao
+# teria sido que a divergencia nao existe.
+if ! tem kotlinc || [ ! -f build/Sincroniza.class ]; then
+    pula "sem Java e Kotlin nao da para demonstrar a divergencia do trim"
+elif ! kotlinc kotlin/SincronizaDefeituosaTrim.kt -include-runtime -d build/trim_ruim.jar 2>/dev/null; then
+    falha "a variante com o trim padrao nao compila"
+else
+    java -cp build Sincroniza dados/c08/*.log > build/j08.txt 2>/dev/null
+    java -jar build/trim_ruim.jar dados/c08/*.log > build/k08.txt 2>/dev/null
+    if cmp -s build/j08.txt build/k08.txt; then
+        falha "o trim padrao do Kotlin NAO divergiu -- a nota nao se sustenta"
+    else
+        passa "o trim padrao do Kotlin diverge no c08, como a nota afirma"
+        diff build/j08.txt build/k08.txt | grep '^[<>]' | cat -v | sed 's/^/        /'
+    fi
+fi
+
 # ------------------------------------- a prova de que o verificador detecta
 cabecalho "a implementacao DEFEITUOSA -- esperada FALHAR"
 # Sem este passo, tudo acima e compativel com um verificador que aprova
@@ -122,7 +202,7 @@ cabecalho "o que ainda nao esta aqui"
 # Isto nao e um teste: e uma declaracao verificavel. Se um dia o diretorio
 # tiver conteudo, esta linha muda -- e imprimi-la impede que a ausencia seja
 # descoberta por quem conta as pastas.
-for alvo in kotlin objc; do
+for alvo in objc; do
     if [ -n "$(ls -A "$alvo" 2>/dev/null)" ]; then
         printf '  %s  %s/ tem conteudo: pode entrar na comparacao\n' "$(cinza nota)" "$alvo"
     else
