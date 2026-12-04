@@ -8,17 +8,29 @@ on:
 
 # Dois trabalhos, e a divisao nao e organizacao: e tempo de resposta.
 #
-# O `nucleo` roda so o Java e termina em ~1 min. Ele cobre o que quebra com
-# mais frequencia -- a regra de juncao, o esperado derivado do spec, a prova
-# de que o verificador detecta defeito.
+# O `nucleo` roda so o Java. MEDIDO no runner: 17 segundos. Ele cobre o que
+# quebra com mais frequencia -- a regra de juncao, o esperado derivado do
+# spec, e a prova de que o verificador detecta defeito.
 #
-# O `kotlin` precisa do `kotlinc`, e o pacote do apt arrasta 1691 PACOTES na
-# cadeia recursiva (ant, maven3-core, maven-compiler-plugin e o resto do
-# ecossistema Java de build). MEDIDO: o `apt-get install -y kotlin` sozinho
-# passou de 20 minutos num runner e estourou o teto de 25.
+# O `kotlin` precisa do kotlinc e leva 2 min 30 s. Separados, um erro de uma
+# linha no Java aparece em 17 s em vez de esperar o outro.
 #
-# Num trabalho so, um erro de uma linha no Java levaria 25 minutos para
-# aparecer. Separados, ele aparece em um.
+# ## Uma causa que eu afirmei e o log refutou
+#
+# A primeira versao deste arquivo travou em `apt-get install -y -qq kotlin`
+# por mais de 20 minutos e estourou o teto. Eu atribui isso ao tamanho da
+# cadeia de dependencias -- `kotlin` puxa ant, maven3-core e companhia, 1691
+# pacotes na recursao -- e escrevi essa explicacao aqui como se fosse medida.
+#
+# Nao era. Com `DEBIAN_FRONTEND: noninteractive` a MESMA instalacao, com a
+# mesma cadeia de 1691 pacotes, termina em ~2 minutos no caminho FRIO (log:
+# `Cache not found for input keys`). O numero de pacotes nunca foi a causa; a
+# causa foi um prompt do debconf bloqueando sem que ninguem o visse, porque
+# o `-qq` escondia a saida.
+#
+# A linha ficou aqui em vez de ser apagada: um comentario que explica a
+# correcao pela razao errada e pior que nenhum, porque a proxima pessoa
+# acreditaria nele.
 
 jobs:
   nucleo:
@@ -63,10 +75,10 @@ jobs:
   kotlin:
     name: Java == Kotlin, byte a byte
     runs-on: ubuntu-latest
-    # O caminho frio instala 1691 pacotes e passa de 20 min. O quente extrai
-    # 117 MB de cache e leva ~3 min, quase tudo em kotlinc. 45 dao folga para
-    # o frio sem esconder um travamento para sempre.
-    timeout-minutes: 45
+    # MEDIDO no runner, caminho FRIO (cache ausente, apt instalando tudo):
+    # 2 min 30 s no total. 20 minutos dao folga larga e ainda assim fazem um
+    # travamento aparecer como timeout nomeado, em vez de nunca.
+    timeout-minutes: 20
 
     steps:
       - uses: actions/checkout@v5
@@ -81,7 +93,13 @@ jobs:
         # 48 KB porque e so symlink, e o conteudo real sao 117 MB -- o
         # `kotlin-compiler-1.3.31.jar` sozinho tem 97.572.735 bytes.
         #
-        # Guardar esses 117 MB evita reinstalar 1691 pacotes a cada push. A
+        # O cache poupa ~2 min por execucao, e nao os 20 que eu imaginei
+        # quando o escrevi: o travamento tinha outra causa (ver o cabecalho).
+        # Ele fica porque 2 minutos por push ainda sao 2 minutos, e porque o
+        # conteudo agora e verificadamente autocontido -- mas o ganho real e
+        # modesto, e dizer isso aqui evita que alguem o trate como essencial.
+        #
+        # Guardar esses 117 MB evita reinstalar o pacote a cada push. A
         # chave traz a versao: um `kotlin` novo no apt gera chave nova, em vez
         # de servir um compilador velho em silencio.
         #
@@ -97,6 +115,10 @@ jobs:
       - name: instalar o Kotlin (so quando o cache erra)
         if: steps.cache.outputs.cache-hit != 'true'
         env:
+          # ESTA LINHA e a correcao do travamento de 20 minutos. Sem ela o
+          # apt bloqueia num prompt do debconf que ninguem ve, e com `-qq`
+          # nem a saida aparece. Nao e cosmetica: e a diferenca entre 2
+          # minutos e o teto do trabalho.
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update -qq
