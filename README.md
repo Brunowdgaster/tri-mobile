@@ -1,5 +1,78 @@
 # tri-mobile — o mesmo app, três vezes, começando pela parte que custa dados
 
+<!-- APRESENTACAO: gerado por p12-toolbelt/lua/apresenta.lua -->
+
+## Sobre este repositório
+
+Este é **um de catorze repositórios** de um portfólio cuja finalidade é demonstrar
+domínio do **maior número possível de linguagens de programação** — hoje
+**102 linguagens distintas**, e cada uma **verificada por execução**, não
+por aparecer numa lista.
+
+O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
+por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
+**roda** e compara o resultado com uma referência independente — e quando
+essa suíte passa na integração contínua, numa máquina limpa. São
+**121 de 132** itens feitos no conjunto.
+
+O índice — o plano dos catorze projetos, o ambiente completo e a contagem
+auditável — está em
+**[poliglota](https://github.com/Brunowdgaster/poliglota)**.
+
+### As cinco linguagens deste projeto
+
+- **Dart**
+- **Java**
+- **Kotlin**
+- **Objective-C**
+- **Swift**
+
+### As ferramentas usadas, e por quê
+
+Cinco implementações do mesmo núcleo de sincronização, e as ferramentas são
+os **toolchains reais de aplicativo móvel** — sem aparelho. `default-jdk` e
+`kotlin` dão o par Android (legado em Java, código novo em Kotlin, que num
+app real convivem de verdade); `gobjc` + `libgnustep-base-dev` dão
+Objective-C **sem Xcode**, com o Foundation do GNUstep; `swiftlang` dá Swift
+**em Linux**, do `apt`; e o Dart vem do repositório `apt` **oficial do
+Google**, porque o SDK não está no do Ubuntu.
+
+O GNUstep rende um achado próprio: o GCC implementou as adições de 2006 do
+Objective-C e **nunca** os literais `@[]`/`@{}` nem os blocos `^{ }`, que
+vieram do Clang em 2012. A diferença para o Objective-C de hoje não é de
+versão, é de **era** — e está medida recurso a recurso.
+
+Toda ferramenta instalada para este portfólio está registrada no
+**[AMBIENTE.md](https://github.com/Brunowdgaster/poliglota/blob/main/AMBIENTE.md)**
+do índice — com versão, tamanho em disco, **o comando que a desinstala**
+e o motivo de ela existir. **Nada foi pago**: a regra declarada do
+portfólio é usar apenas o que é gratuito e sem cadastro.
+
+### Como foi desenvolvido
+
+A pergunta que decide se o app presta é: *dois aparelhos que editaram
+offline e sincronizaram em **ordens diferentes** chegam ao mesmo estado?* Se
+a resposta for "quase sempre", o app perde dados em silêncio — o pior defeito
+possível num diário, porque ninguém percebe até precisar do histórico.
+
+A suíte prova independência de ordem em **20 permutações**, idempotência, e
+igualdade byte a byte entre as cinco. Há também uma implementação
+**deliberadamente defeituosa** que a suíte precisa **reprovar** — porque um
+verificador que nunca reprova nada não é evidência de nada.
+
+O achado: o spec fixa que preenchimento é *qualquer byte `≤ 0x20`*, e o
+`trim()` padrão das linguagens fecha **1 a 3** — só o do Java concorda. O
+spec foi escrito contra o comportamento de **uma** delas, e quem usasse a
+biblioteca erraria em três de quatro.
+
+O método é o mesmo nos catorze repositórios: **a afirmação
+vem sempre com o comando que a verifica**. Quando uma ferramenta falta, a
+suíte diz `pulado` em vez de passar em silêncio — e a variável de
+ambiente **`P08_EXIGE=1`** transforma pulo em falha, que é o modo que a
+integração contínua usa. *Verde porque a ferramenta faltou* não é verde.
+
+<!-- FIM APRESENTACAO -->
+
 Um diário de treino **offline-first**: cada aparelho edita sem rede, e os logs
 se juntam quando dois aparelhos se encontram.
 

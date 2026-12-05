@@ -243,7 +243,17 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           apt-get update -qq
-          apt-get install --no-install-recommends -y default-jdk python3 < /dev/null
+          # O DEBIAN_FRONTEND vai INLINE, nao so no `env:` do passo. O
+          # m4/confere.sh do p12 audita as instalacoes apt de todos os
+          # repositorios e exige as tres regras na propria linha -- e foi
+          # ele que pegou esta: "p08-tri-mobile 2 3".
+          #
+          # A guarda e literal de proposito. `env:` funciona, mas deixa a
+          # linha ilegivel sozinha, e uma auditoria que precisa resolver
+          # escopo de YAML para saber se a regra vale deixa de ser grep.
+          #
+          # Sem `sudo`: dentro do container somos root.
+          DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y default-jdk python3 < /dev/null
           java -version 2>&1 | head -1
           javac -version
           swift --version | head -2
