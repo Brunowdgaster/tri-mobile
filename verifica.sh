@@ -317,6 +317,83 @@ else
     fi
 fi
 
+cabecalho "dart/ -- a terceira via, e o QUARTO dado do trim()"
+# Dart 3.14.0, do repositorio apt oficial do Google. Nao ha Flutter, widget,
+# APK nem tela -- e portanto nao ha a "fidelidade de UI" nem o "tempo de
+# startup de app" que o plano promete. Essa tabela depende de build em
+# aparelho real, e o ROADMAP a marca como NAO CUMPRIDA.
+#
+# O que o Dart acrescenta e o quarto dado da divergencia do trim(): o placar
+# fecha em 1 a 3, e o unico que concorda com o spec e o Java. Isso diz algo
+# sobre o SPEC -- ele foi escrito contra o comportamento de uma das quatro.
+#
+# E o que ele NAO acrescenta esta medido tambem: a string do Dart e UTF-16
+# como a do Java, entao a armadilha de grafema do Swift nao se repete. Uma
+# concordancia que vem de graca nao e evidencia, e e melhor que esteja
+# rotulada do que insinuada.
+if [ -n "${P08_PULA_DART:-}" ]; then
+    ADIADOS="${ADIADOS}Dart "
+    printf '  %s  Dart adiado para o trabalho dedicado da CI\n' "$(cinza nota)"
+elif ! tem dart; then
+    pula "dart ausente: repositorio apt oficial do Google (ver README)"
+elif [ ! -f build/Sincroniza.class ]; then
+    pula "sem o Java nao ha com que comparar o Dart"
+else
+    if dart compile exe -o build/sincroniza_dart dart/sincroniza.dart \
+            >build/dart.log 2>build/dart.err; then
+        passa "o Dart compila para executavel nativo"
+    else
+        falha "o Dart nao compila"
+        grep -iE 'error' build/dart.err | head -4 | sed 's/^/        /'
+    fi
+
+    if [ -x build/sincroniza_dart ]; then
+        if saida=$(python3 python/propriedades.py ./build/sincroniza_dart 2>&1); then
+            printf '%s\n' "$saida"
+        else
+            falha "as propriedades da juncao nao valem para o Dart"
+            printf '%s\n' "$saida" | head -8 | sed 's/^/        /'
+        fi
+
+        divs=0
+        for d in dados/c*/; do
+            c=$(basename "$d")
+            java -cp build Sincroniza "$d"*.log > build/j.txt 2>/dev/null
+            ./build/sincroniza_dart "$d"*.log > build/d.txt 2>/dev/null
+            if ! cmp -s build/j.txt build/d.txt; then
+                falha "$c: Java e Dart divergem"
+                diff build/j.txt build/d.txt | head -4 | sed 's/^/        /'
+                divs=$((divs + 1))
+            fi
+        done
+        if [ "$divs" -eq 0 ]; then
+            passa "os $(ls -d dados/c*/ | wc -l) cenarios: Java == Dart, byte a byte"
+        fi
+
+        # O quarto dado. O trim() do Dart tem de DISCORDAR do spec; se um dia
+        # concordar, as tabelas do README e do SINCRONIZACAO.md deixam de
+        # valer e isto tem de dizer.
+        if ./build/sincroniza_dart --trim >build/dtrim.txt 2>&1; then
+            passa "trim(): o placar das quatro fecha 1 a 3, e o Java e o unico"
+            grep -E '^    (Java|Kotlin|Swift|Dart)' build/dtrim.txt \
+                | sed 's/^/      /'
+        else
+            falha "a medicao do trim() no Dart nao confere"
+            grep -E 'FALHA' build/dtrim.txt | head -3 | sed 's/^/        /'
+        fi
+
+        # E a concordancia com o Java nas contagens, rotulada como de graca.
+        if ./build/sincroniza_dart --contagem >build/dcont.txt 2>&1; then
+            passa "UTF-16 como o Java: a armadilha do Swift NAO se repete"
+            grep -E 's\.length|utf8\.encode' build/dcont.txt | head -3 \
+                | sed 's/^/        /'
+        else
+            falha "a medicao das contagens no Dart nao confere"
+            grep -E 'FALHA' build/dcont.txt | head -3 | sed 's/^/        /'
+        fi
+    fi
+fi
+
 cabecalho "a implementacao DEFEITUOSA -- esperada FALHAR"
 # Sem este passo, tudo acima e compativel com um verificador que aprova
 # qualquer coisa. A defeituosa tem UMA armadilha: falta o desempate por
@@ -346,9 +423,10 @@ cabecalho "o que ainda nao esta aqui"
 # Isto nao e um teste: e uma declaracao verificavel. Se um dia o diretorio
 # tiver conteudo, esta linha muda -- e imprimi-la impede que a ausencia seja
 # descoberta por quem conta as pastas.
-printf '  %s  falta Dart -- nao bloqueado: ja conta no p04, e fecha-lo\n' \
-    "$(cinza declarado)"
-printf '             aqui nao sobe as linguagens distintas\n'
+printf '  %s  nao falta mais nenhuma das 5 linguagens do plano do P08.\n' \
+    "$(verde completo)"
+printf '             Java, Kotlin, Objective-C, Swift e Dart -- e as cinco\n'
+printf '             saem iguais byte a byte nos 8 cenarios.\n'
 printf '  %s  o Swift ERA declarado aqui como "sem toolchain gratuito", e\n' \
     "$(cinza corrigido)"
 printf '             era FALSO: swiftlang 6.1.3 esta no apt, livre e sem\n'

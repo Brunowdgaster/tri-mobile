@@ -8,6 +8,61 @@ o estado final quando dois aparelhos editaram offline. É onde moram os
 defeitos que o usuário percebe como *"sumiu um treino"*, e é a única parte que
 dá para verificar sem aparelho nenhum.
 
+## `dart/` — a terceira via, e o **quarto dado** do `trim()`
+
+Dart 3.14.0, do repositório apt **oficial do Google** — o SDK não está no apt do
+Ubuntu (os pacotes com "dart" no nome de lá são outra coisa: a biblioteca de
+robótica DART e o Dart Sass).
+
+8/8 cenários idênticos ao esperado, byte a byte com o Java, e as três
+propriedades valendo — na primeira rodada.
+
+### O que o plano prometia e o que **não** está aqui
+
+> Dart/Flutter é a terceira via, com medição de **tamanho de binário**, **tempo
+> de startup** e **fidelidade de UI**.
+
+Das quatro coisas, **uma** está aqui: o núcleo. Não há Flutter, widget, APK nem
+tela — e portanto não há fidelidade de UI nem tempo de *startup de app*. Essa
+tabela depende de build em aparelho real, o `ROADMAP` a marca como **não
+cumprida**, e este diretório **não a cumpre**.
+
+### O que ele acrescenta de verdade
+
+O `SINCRONIZACAO.md` fixa que preenchimento é **qualquer byte `≤ 0x20`**. Com o
+Dart, o placar das quatro linguagens do núcleo fecha:
+
+| | remove o `0x01`? |
+|---|---|
+| **Java** `trim()` | **sim** |
+| **Kotlin** `trim()` | não |
+| **Swift** `.trimmingCharacters(in: .whitespaces)` | não |
+| **Dart** `trim()` | não |
+
+**Um a três** — e isso diz algo sobre o **spec**, não sobre as linguagens: a
+regra normativa coincide exatamente com o `trim()` do **Java**, e três das
+quatro discordam dela por omissão.
+
+Não é que três linguagens estejam erradas. É que **o spec foi escrito contra o
+comportamento de uma delas**. Quem implementasse "usando a biblioteca" estaria
+errado em três de quatro — e é por isso que cada porte escreve a regra à mão,
+como desigualdade sobre bytes.
+
+### E o que ele **não** acrescenta, medido e rotulado
+
+A `String` do Dart é sequência de **UTF-16**, igual à do Java. Então a
+armadilha de *grapheme cluster* do Swift **não se repete**:
+
+| `"e" + U+0301` | Swift | Dart | Java |
+|---|---|---|---|
+| "quantos caracteres?" | **1** | **2** | **2** |
+| escalares Unicode | 2 | 2 | 2 |
+| bytes UTF-8 | 3 | 3 | 3 |
+
+Dizer isso é mais útil que não dizer: é uma **concordância que vem de graça**, e
+concordância de graça não é evidência de nada. O parse continua por bytes
+porque o *spec* fala em bytes — não porque o Dart obrigue.
+
 ## `swift/` — o iOS moderno, no Linux, **sem Apple nenhuma**
 
 `swiftlang` 6.1.3, do apt do Ubuntu. Não há Xcode, não há SwiftUI, não há IPA:
@@ -108,7 +163,7 @@ A especificação completa (registro, regra de junção, casos de borda) está e
 |---|---|
 | **a resposta certa** | a saída bate com `esperado/`, **derivado do spec à mão** |
 | **as propriedades** | independência de ordem sobre **todas as `n!` permutações**, e idempotência |
-| **a concordância** | Java, Kotlin, Objective-C e **Swift** saem **iguais byte a byte** nos 8 cenários |
+| **a concordância** | Java, Kotlin, Objective-C, Swift e **Dart** — **as cinco** saem **iguais byte a byte** nos 8 cenários |
 | **a detecção** | o verificador **reprova** uma implementação com defeito |
 
 O terceiro não é zelo: sem ele, os dois primeiros são compatíveis com um
