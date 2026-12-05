@@ -128,7 +128,7 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update -qq
-          time sudo apt-get install -y kotlin
+          time sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y kotlin < /dev/null
           # `-h` DESREFERENCIA: o arquivo real entra no lugar do symlink, e o
           # pacote fica autocontido.
           #
@@ -197,7 +197,7 @@ jobs:
           DEBIAN_FRONTEND: noninteractive
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y gobjc libgnustep-base-dev
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends -y gobjc libgnustep-base-dev < /dev/null
           gcc --version | head -1
           gnustep-config --variable=GNUSTEP_BASE_VERSION
 
