@@ -8,6 +8,79 @@ o estado final quando dois aparelhos editaram offline. É onde moram os
 defeitos que o usuário percebe como *"sumiu um treino"*, e é a única parte que
 dá para verificar sem aparelho nenhum.
 
+## `swift/` — o iOS moderno, no Linux, **sem Apple nenhuma**
+
+`swiftlang` 6.1.3, do apt do Ubuntu. Não há Xcode, não há SwiftUI, não há IPA:
+o que roda aqui é o núcleo de junção — a única parte verificável sem aparelho,
+exatamente como o resto deste repositório declara.
+
+Resultado da primeira rodada: **8/8 cenários idênticos ao esperado** escrito à
+mão a partir do `SINCRONIZACAO.md`, **byte a byte com o Java**, e as três
+propriedades valem (independência de ordem em 20 permutações, idempotência,
+concordância com o spec).
+
+### Este item estava marcado como bloqueado, e a marcação era minha e errada
+
+A declaração desta suíte dizia, por muitas rodadas:
+
+> faltam Swift (**sem toolchain gratuito aqui**) e Dart
+
+Era **falso**. O pacote está no apt, livre e sem cadastro. Eu classifiquei o
+Swift como bloqueado **sem rodar `apt-cache policy`**, e a frase ficou numa
+seção que existe precisamente para que ausências sejam *declaradas* em vez de
+descobertas — afirmando um bloqueio que não existia.
+
+Nenhuma guarda pega isso: nenhum programa sabe o que eu deixei de sondar. O que
+resta é a regra, agora escrita: **antes de escrever "bloqueado", sondar.**
+
+### O que só o Swift acrescenta: o terceiro dado do `trim()`
+
+O `SINCRONIZACAO.md` fixa que o preenchimento é **qualquer byte `≤ 0x20`**, e o
+cenário `c08` existe porque as linguagens discordam disso por omissão. Swift é o
+terceiro dado, e `--trim` **mede**:
+
+| | remove o `0x01`? |
+|---|---|
+| **Java** `trim()` | **sim** — todo caractere `≤ 0x20` |
+| **Kotlin** `trim()` | não — `isWhitespace()` não o inclui |
+| **Swift** `.trimmingCharacters(in: .whitespaces)` | **não** — `.whitespaces` é um conjunto *Unicode*, e `0x01` não é espaço em Unicode |
+
+```
+o valor cru tem 7 bytes: 0x01 'valor' 0x01
+
+  pelo spec (byte <= 0x20)                "valor" -- 5 bytes
+  por trimmingCharacters(.whitespaces)    "valor" -- 7 bytes
+```
+
+Então o `trim` de biblioteca do Swift está **errado para este spec**, do mesmo
+modo que o do Kotlin. Por isso o `apara()` é uma desigualdade sobre bytes,
+escrita à mão: **uma desigualdade não pode discordar de si mesma.**
+
+E o teste exige que a biblioteca **discorde**. Se um dia ela passar a remover o
+`0x01`, esta tabela deixa de valer e a suíte falha — em vez de ficar verde
+porque ninguém conferiu.
+
+### E uma armadilha que é só do Swift
+
+`Character` em Swift é um *extended grapheme cluster* — não um byte, não um
+*code unit*. Num formato de **largura fixa em bytes**, cortar por índice de
+caractere é simplesmente outro formato. `--grafema` mede:
+
+| a mesma string `"e" + U+0301` | conta |
+|---|---|
+| `s.count` (Characters/graphemes) | **1** |
+| `s.unicodeScalars.count` | 2 |
+| `s.utf16.count` | 2 |
+| `s.utf8.count` | **3** |
+
+Quatro perguntas, quatro números. "O campo tem 10 de largura" vira três
+respostas diferentes: **Java** corta por *code unit* UTF-16, **C** por byte,
+**Swift** por grapheme.
+
+Por isso o `leLog()` trabalha em `[UInt8]` e nunca indexa `String` por
+`Character`. Não é preferência: é o único dos quatro tipos de contagem que casa
+com o spec.
+
 ## O que este projeto NÃO afirma
 
 Que algum APK foi gerado, que algum IPA foi assinado, que alguma tela foi
@@ -35,7 +108,7 @@ A especificação completa (registro, regra de junção, casos de borda) está e
 |---|---|
 | **a resposta certa** | a saída bate com `esperado/`, **derivado do spec à mão** |
 | **as propriedades** | independência de ordem sobre **todas as `n!` permutações**, e idempotência |
-| **a concordância** | Java, Kotlin e Objective-C saem **iguais byte a byte** nos 8 cenários |
+| **a concordância** | Java, Kotlin, Objective-C e **Swift** saem **iguais byte a byte** nos 8 cenários |
 | **a detecção** | o verificador **reprova** uma implementação com defeito |
 
 O terceiro não é zelo: sem ele, os dois primeiros são compatíveis com um

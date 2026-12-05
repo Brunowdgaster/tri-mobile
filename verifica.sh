@@ -238,6 +238,85 @@ else
     fi
 fi
 # ------------------------------------- a prova de que o verificador detecta
+cabecalho "swift/ -- o iOS moderno, no Linux, sem Apple nenhuma"
+# `swiftlang` 6.1.3 do apt do Ubuntu. Nao ha Xcode, nao ha SwiftUI e nao ha
+# IPA: o que roda aqui e o nucleo de juncao, a unica parte verificavel sem
+# aparelho -- a mesma declaracao que o SINCRONIZACAO.md faz.
+#
+# E ESTE ITEM ESTAVA MARCADO COMO BLOQUEADO POR ERRO MEU. A declaracao desta
+# suite dizia "faltam Swift (sem toolchain gratuito aqui)", e era falso: o
+# pacote esta no apt, livre e sem cadastro. Eu classifiquei sem sondar.
+#
+# O que o Swift acrescenta e um TERCEIRO dado na divergencia do trim() que o
+# c08 mede, e uma armadilha que e so dele: `Character` em Swift e um grapheme
+# cluster, entao um formato de largura fixa em BYTES nao se corta por indice
+# de caractere. Os dois estao medidos nos modos --trim e --grafema.
+if [ -n "${P08_PULA_SWIFT:-}" ]; then
+    ADIADOS="${ADIADOS}Swift "
+    printf '  %s  Swift adiado para o trabalho dedicado da CI\n' "$(cinza nota)"
+elif ! tem swiftc; then
+    pula "swiftc ausente: sudo apt-get install swiftlang"
+elif [ ! -f build/Sincroniza.class ]; then
+    pula "sem o Java nao ha com que comparar o Swift"
+else
+    if swiftc -O -o build/sincroniza_swift swift/Sincroniza.swift \
+            2>build/swiftc.err; then
+        passa "o Swift compila"
+    else
+        falha "o Swift nao compila"
+        grep -E 'error' build/swiftc.err | head -4 | sed 's/^/        /'
+    fi
+
+    if [ -x build/sincroniza_swift ]; then
+        # As mesmas propriedades, pelo mesmo verificador que ja aceita
+        # qualquer binario -- independencia de ordem e idempotencia.
+        if saida=$(python3 python/propriedades.py ./build/sincroniza_swift 2>&1); then
+            printf '%s\n' "$saida"
+        else
+            falha "as propriedades da juncao nao valem para o Swift"
+            printf '%s\n' "$saida" | head -8 | sed 's/^/        /'
+        fi
+
+        divs=0
+        for d in dados/c*/; do
+            c=$(basename "$d")
+            java -cp build Sincroniza "$d"*.log > build/j.txt 2>/dev/null
+            ./build/sincroniza_swift "$d"*.log > build/s.txt 2>/dev/null
+            if ! cmp -s build/j.txt build/s.txt; then
+                falha "$c: Java e Swift divergem"
+                diff build/j.txt build/s.txt | head -4 | sed 's/^/        /'
+                divs=$((divs + 1))
+            fi
+        done
+        if [ "$divs" -eq 0 ]; then
+            passa "os $(ls -d dados/c*/ | wc -l) cenarios: Java == Swift, byte a byte"
+        fi
+
+        # O terceiro dado do trim(): o `.whitespaces` do Swift tem de
+        # DISCORDAR do spec. Se um dia concordar, o README deixa de valer e
+        # este teste tem de dizer -- em vez de ficar verde porque ninguem
+        # conferiu.
+        if ./build/sincroniza_swift --trim >build/trim.txt 2>&1; then
+            passa "trim(): o Swift cai do lado do Kotlin, e o modo --trim mede"
+            grep -E '^  (ok|pelo spec|por trim)' build/trim.txt | head -4 \
+                | sed 's/^/        /'
+        else
+            falha "a medicao do trim() no Swift nao confere"
+            grep -E 'FALHA' build/trim.txt | head -3 | sed 's/^/        /'
+        fi
+
+        # E a armadilha do grapheme cluster, com numero.
+        if ./build/sincroniza_swift --grafema >build/graf.txt 2>&1; then
+            passa "Character != code unit != byte: quatro contagens, medidas"
+            grep -E 's[.](count|utf8|utf16|unicode)' build/graf.txt | head -4 \
+                | sed 's/^/        /'
+        else
+            falha "a medicao do grapheme cluster nao confere"
+            grep -E 'FALHA' build/graf.txt | head -3 | sed 's/^/        /'
+        fi
+    fi
+fi
+
 cabecalho "a implementacao DEFEITUOSA -- esperada FALHAR"
 # Sem este passo, tudo acima e compativel com um verificador que aprova
 # qualquer coisa. A defeituosa tem UMA armadilha: falta o desempate por
@@ -267,8 +346,13 @@ cabecalho "o que ainda nao esta aqui"
 # Isto nao e um teste: e uma declaracao verificavel. Se um dia o diretorio
 # tiver conteudo, esta linha muda -- e imprimi-la impede que a ausencia seja
 # descoberta por quem conta as pastas.
-printf '  %s  faltam Swift (sem toolchain gratuito aqui) e Dart (ja conta no p04)\n' \
+printf '  %s  falta Dart -- nao bloqueado: ja conta no p04, e fecha-lo\n' \
     "$(cinza declarado)"
+printf '             aqui nao sobe as linguagens distintas\n'
+printf '  %s  o Swift ERA declarado aqui como "sem toolchain gratuito", e\n' \
+    "$(cinza corrigido)"
+printf '             era FALSO: swiftlang 6.1.3 esta no apt, livre e sem\n'
+printf '             cadastro. Classifiquei sem sondar. Ver swift/.\n'
 printf '  %s  nenhum APK/IPA: sem SDK do Android nem Xcode -- ver SINCRONIZACAO.md\n' \
     "$(cinza declarado)"
 
