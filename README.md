@@ -4,10 +4,35 @@
 
 ## Sobre este repositório — **P08 de 14**
 
-Este é o **projeto P08 — `tri-mobile`**, o oitavo de **catorze** repositórios de um
-portfólio cuja finalidade é demonstrar domínio do **maior número possível
-de linguagens de programação** — hoje **102 linguagens distintas**, e cada
+### O que este projeto faz
+
+**Um aplicativo que funciona sem internet — e o problema que isso cria.**
+
+Um diário de treino no celular precisa funcionar na academia, onde o sinal
+falha. Então cada aparelho anota as coisas **localmente** e sincroniza depois.
+Isso se chama *offline-first*.
+
+E aí aparece o problema de verdade: **dois aparelhos editaram a mesma coisa
+sem rede, cada um à sua maneira. Quando eles se encontram, qual versão vale?**
+
+Se a regra que decide isso tiver qualquer falha, o aplicativo **apaga treinos
+em silêncio** — e ninguém percebe até precisar do histórico. É o pior defeito
+possível num diário.
+
+Este repositório resolve exatamente essa regra, e a escreve **cinco vezes**,
+nas cinco linguagens reais de aplicativo móvel. As cinco têm de chegar ao
+mesmo estado final — inclusive quando a sincronização acontece em **ordens
+diferentes**.
+
+### Por que ele existe
+
+Este é o **projeto P08 — `tri-mobile`**, o oitavo de **catorze projetos** de um portfólio
+cuja finalidade é demonstrar domínio do **maior número possível de
+linguagens de programação** — hoje **102 linguagens distintas**, e cada
 uma **verificada por execução**, não por aparecer numa lista.
+
+São catorze projetos em **quinze repositórios**: o décimo quinto é o **índice**, que guarda o
+plano, o ambiente e a contagem do conjunto — e não é um projeto.
 
 O que isso quer dizer, concretamente: nenhuma linguagem entra na contagem
 por ter um arquivo no repositório. Ela entra quando existe uma suíte que a
